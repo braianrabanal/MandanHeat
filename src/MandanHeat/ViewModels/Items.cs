@@ -4,6 +4,7 @@ using System.Collections.ObjectModel;
 using System.Windows.Input;
 using System.Windows.Media;
 using LibreHardwareMonitor.Hardware;
+using MandanHeat.Controls;
 using MandanHeat.Services;
 
 namespace MandanHeat.ViewModels;
@@ -16,9 +17,10 @@ public sealed class SensorVm : ObservableObject
     private double _percent;
     private bool _isPinned;
     private bool _isFavorite;
+    private ChartSpan? _spark;
 
     public SensorVm(ISensor sensor, string name, bool pinned, Action<SensorVm> rename, Action<SensorVm> hide,
-                    bool favorite = false, Action<SensorVm>? toggleFavorite = null)
+                    bool favorite = false, Action<SensorVm>? toggleFavorite = null, Action<SensorVm>? showChart = null)
     {
         Sensor = sensor;
         Id = sensor.Identifier.ToString();
@@ -31,6 +33,7 @@ public sealed class SensorVm : ObservableObject
         ToggleFavoriteCommand = new RelayCommand(() => toggleFavorite?.Invoke(this));
         RenameCommand = new RelayCommand(() => rename(this));
         HideCommand = new RelayCommand(() => hide(this));
+        ShowChartCommand = new RelayCommand(() => showChart?.Invoke(this));
         TogglePinCommand = new RelayCommand(() => IsPinned = !IsPinned);
         Update();
     }
@@ -51,6 +54,7 @@ public sealed class SensorVm : ObservableObject
     public ICommand HideCommand { get; }
     public ICommand TogglePinCommand { get; }
     public ICommand ToggleFavoriteCommand { get; }
+    public ICommand ShowChartCommand { get; }
     public string Badge { get; }
 
     public string Name { get => _name; set => Set(ref _name, value); }
@@ -62,6 +66,9 @@ public sealed class SensorVm : ObservableObject
     public bool IsPinned { get => _isPinned; set => Set(ref _isPinned, value); }
     /// <summary>Aparece en la vista simple.</summary>
     public bool IsFavorite { get => _isFavorite; set => Set(ref _isFavorite, value); }
+
+    /// <summary>Último minuto, para la minigráfica de la vista simple.</summary>
+    public ChartSpan? Spark { get => _spark; set => Set(ref _spark, value); }
 
     public void Update()
     {

@@ -29,7 +29,20 @@ internal static class Strings
         ["CARPETA DE REGISTROS"] = "LOG FOLDER",
         ["⚙  AJUSTES"] = "⚙  SETTINGS",
         ["MIS MÉTRICAS"] = "MY METRICS",
-        ["Clic derecho en una ficha para quitarla · añade más con ★ en la vista completa"] = "Right-click a tile to remove it · add more with ★ in the full view",
+        ["Clic para ver la gráfica · clic derecho para quitarla · más con ★ en la vista completa"] = "Click for the chart · right-click to remove · more with ★ in the full view",
+        ["Clic para ver la gráfica"] = "Click to see the chart",
+        ["Ver gráfica"] = "Show chart",
+
+        // ---- Gráfica
+        ["Cerrar la gráfica"] = "Close chart",
+        ["Arrastra para cambiar el alto"] = "Drag to change the height",
+        ["＋ AÑADIR SENSOR"] = "＋ ADD SENSOR",
+        ["Hasta 6 sensores a la vez"] = "Up to 6 sensors at once",
+        ["Quitar de la gráfica"] = "Remove from chart",
+        ["Añade un sensor para ver su gráfica."] = "Add a sensor to see its chart.",
+        ["ahora"] = "now",
+        ["sin datos"] = "no data",
+
         ["RESTABLECER"] = "RESET",
         ["Volver a las métricas básicas"] = "Go back to the basic metrics",
         ["＋ AÑADIR MÉTRICAS"] = "＋ ADD METRICS",

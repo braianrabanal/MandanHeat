@@ -37,6 +37,14 @@ public partial class MainWindow : Window
         _vm.PropertyChanged += OnViewModelPropertyChanged;
         _vm.Notify += (title, text, warning) => _tray?.ShowBalloon(title, text, warning);
 
+        // El panel comparte el alto con las fichas (el divisor lo ajusta) y al cerrarse no ocupa nada.
+        _vm.Chart.PropertyChanged += (_, e) =>
+        {
+            if (e.PropertyName != nameof(ChartViewModel.IsOpen)) return;
+            if (!_vm.Chart.IsOpen) ChartRow.Height = new GridLength(0);
+            else if (ChartRow.Height.Value == 0) ChartRow.Height = new GridLength(1.6, GridUnitType.Star);
+        };
+
         SourceInitialized += OnSourceInitialized;
         StateChanged += OnStateChanged;
         IsVisibleChanged += (_, _) =>
@@ -64,7 +72,8 @@ public partial class MainWindow : Window
         bool devPreview = App.IsDevInstance && Environment.GetCommandLineArgs().Contains("--open-settings");
         if (devPreview) _vm.DevOverlayPreview = true;
         if (App.IsDevInstance && Environment.GetCommandLineArgs().Contains("--full-view")) _vm.Settings.SimpleView = false; // sin guardar
-        if (_startHidden || (_vm.Settings.StartMinimized && !devPreview))
+        bool devChart = App.IsDevInstance && Environment.GetCommandLineArgs().Contains("--open-chart");
+        if (_startHidden || (_vm.Settings.StartMinimized && !devPreview && !devChart))
         {
             new WindowInteropHelper(this).EnsureHandle();
             _vm.SetUiVisible(false);
@@ -77,6 +86,8 @@ public partial class MainWindow : Window
         ApplyOverlayVisibility();
         if (App.IsDevInstance && Environment.GetCommandLineArgs().Contains("--open-settings"))
             _ = Dispatcher.BeginInvoke(() => OnSettingsClick(this, new RoutedEventArgs()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
+        if (devChart)
+            _ = Task.Delay(8000).ContinueWith(_ => Dispatcher.Invoke(() => { foreach (var s in _vm.SimpleSensors.Take(4).ToList()) _vm.ShowChart(s); }));
         StartUpdateChecks();
         await _vm.RunAsync(_cts.Token);
     }

@@ -31,6 +31,9 @@ to a file** for benchmarking or troubleshooting. Portable: just unzip and run, n
 
 - **Simple view** with the basic metrics (or the ones you pick with ★) and **full view** with every sensor of each component.
 
+- **Live charts**: a mini chart of the last minute on every tile, and a built-in chart panel (1, 5, 15 or 60 minutes)
+  to compare up to 6 sensors and FPS on the same timeline, with exact values under the cursor.
+
 - **Sensors for your whole system**:
   - **CPU**: temperature (Tctl/Tdie and per-CCD), per-thread usage and power.
   - **GPU**: edge, hot spot and memory temperatures; usage, power and fan speed.
@@ -87,6 +90,7 @@ to a file** for benchmarking or troubleshooting. Portable: just unzip and run, n
 | Quit completely | Right-click the tray icon → **Exit** |
 | Switch between simple and full view | **SIMPLE / FULL** selector at the top right |
 | Choose what the simple view shows | ★ next to each sensor in the full view (right-click a tile to remove it) |
+| Open the live chart, or add a sensor to it | Click a tile in the simple view, or right-click any sensor → **Show chart** |
 | Rename, hide or pin a sensor to the overlay | Right-click the sensor |
 
 All hotkeys, the overlay, the FPS source, the log folder and other options are in **⚙ Settings**.

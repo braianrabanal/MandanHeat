@@ -11,6 +11,7 @@ using System.Windows;
 using System.Windows.Input;
 using System.Windows.Media;
 using LibreHardwareMonitor.Hardware;
+using MandanHeat.Controls;
 using MandanHeat.Interop;
 using MandanHeat.Services;
 
@@ -63,9 +64,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Título, texto y si es un aviso (para la notificación de la bandeja).</summary>
     public event Action<string, string, bool>? Notify;
 
+    public SensorHistory History { get; } = new();
+    public ChartViewModel Chart { get; }
+
     public MainViewModel(AppSettings settings)
     {
         Settings = settings;
+        Chart = new ChartViewModel(this);
         Cards = new ObservableCollection<SummaryCard> { _fpsCard, _cpuCard, _gpuCard, _liquidCard, _ramCard };
         ToggleLoggingCommand = new RelayCommand(ToggleLogging);
         OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
@@ -277,9 +282,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         var fps = CurrentFps(fpsWanted, useDriverFps);
         _lastFps = fps;
+        RecordHistory(subset, fps);
 
         if (ui)
         {
+            if (Settings.SimpleView) UpdateSparks();
+            Chart.Refresh();
             UpdateCards(fps);
             UpdateBanners();
             StatusText = Loc.F("Actualizado {0:HH:mm:ss}", DateTime.Now) + " · " +
@@ -305,6 +313,57 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (logging) delay = Math.Min(delay, Settings.LogIntervalMs);
         if (autoWatch) delay = Math.Min(delay, 2000);
         return delay == int.MaxValue ? 3000 : delay;
+    }
+
+    // ================================================================== Historial y gráficas
+
+    private const string FpsId = "fps";
+
+    /// <summary>Guarda solo lo leído en este ciclo (<paramref name="subset"/> = null: todo). Lo demás queda como hueco.</summary>
+    private void RecordHistory(HashSet<IHardware>? subset, FrameStats? fps)
+    {
+        long now = Environment.TickCount64;
+        if (subset is { Count: 0 } && fps == null) return;
+        if (!History.IsDue(now)) return;
+        var values = _allHw
+            .Where(h => subset == null || subset.Contains(HardwareService.TopLevel(h)))
+            .SelectMany(h => h.Sensors)
+            .Where(SensorNames.IsPlausible)
+            .Select(s => (s.Identifier.ToString(), s.Value))
+            .Append((FpsId, fps is { } f ? (float)f.Fps : null));
+        History.Record(now, values);
+    }
+
+    private void UpdateSparks()
+    {
+        long to = Environment.TickCount64, from = to - 60_000;
+        foreach (var vm in SimpleSensors)
+        {
+            var points = History.Get(vm.Id, from);
+            var values = points.Where(p => !p.IsGap).Select(p => p.Value).ToList();
+            vm.Spark = values.Count == 0 ? null
+                : new ChartSpan(points, from, to, ChartViewModel.Scale(vm.Type, values.Min(), values.Max()));
+        }
+    }
+
+    /// <summary>Todo lo que se puede añadir a la gráfica, agrupado por componente.</summary>
+    public List<(string Hardware, List<ChartSource> Sources)> ChartSources()
+    {
+        var list = new List<(string, List<ChartSource>)> { ("FPS", new() { new(FpsId, "FPS", null) }) };
+        foreach (var (hw, sensors) in BuildVisible())
+        {
+            var badge = Loc.T(SensorFormat.Badge(hw.HardwareType));
+            list.Add((SensorNames.HardwareName(hw), sensors
+                .Select(s => new ChartSource(s.Identifier.ToString(), $"{badge} · {SensorNames.Display(s, Settings)}", s.SensorType)).ToList()));
+        }
+        return list;
+    }
+
+    /// <summary>Abre la gráfica con ese sensor o, si ya está abierta, lo añade para compararlo.</summary>
+    public void ShowChart(SensorVm vm)
+    {
+        var source = ChartSources().SelectMany(g => g.Sources).FirstOrDefault(s => s.Id == vm.Id);
+        if (source != null) Chart.Add(source);
     }
 
     private string FpsStatus(bool presentMon, bool driver)
@@ -363,7 +422,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 {
                     var vms = g.Select(s => new SensorVm(s, SensorNames.Display(s, Settings),
                         pinned.Contains(s.Identifier.ToString()), RenameSensor, HideSensor,
-                        favorites.Contains(s.Identifier.ToString()), ToggleFavorite)).ToList();
+                        favorites.Contains(s.Identifier.ToString()), ToggleFavorite, ShowChart)).ToList();
                     _sensorVms.AddRange(vms);
                     return new SensorGroupVm(Loc.T(SensorFormat.GroupTitle(g.Key)), vms);
                 })
@@ -404,7 +463,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         foreach (var s in sensors)
         {
             var vm = new SensorVm(s, SensorNames.Display(s, Settings), pinned.Contains(s.Identifier.ToString()),
-                RenameSensor, HideSensor, favorite: true, ToggleFavorite);
+                RenameSensor, HideSensor, favorite: true, ToggleFavorite, ShowChart);
             vm.PropertyChanged += OnSensorPropertyChanged;
             SimpleSensors.Add(vm);
         }

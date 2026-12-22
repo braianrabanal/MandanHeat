@@ -18,3 +18,6 @@ jobs:
 
       - name: Compilar
         run: dotnet build src/MandanHeat/MandanHeat.csproj -c Release
+
+      - name: Probar
+        run: dotnet test tests/MandanHeat.Tests/MandanHeat.Tests.csproj -c Release
