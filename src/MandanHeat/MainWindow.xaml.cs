@@ -88,6 +88,11 @@ public partial class MainWindow : Window
             _ = Dispatcher.BeginInvoke(() => OnSettingsClick(this, new RoutedEventArgs()), System.Windows.Threading.DispatcherPriority.ApplicationIdle);
         if (devChart)
             _ = Task.Delay(8000).ContinueWith(_ => Dispatcher.Invoke(() => { foreach (var s in _vm.SimpleSensors.Take(4).ToList()) _vm.ShowChart(s); }));
+        if (App.IsDevInstance && Environment.GetCommandLineArgs().Contains("--open-logs"))
+        {
+            Show();
+            _vm.IsLogsView = true;
+        }
         StartUpdateChecks();
         await _vm.RunAsync(_cts.Token);
     }

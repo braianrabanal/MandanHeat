@@ -37,6 +37,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private bool _forceRebuild = true;
     private long _lastStructureCheck;
     private bool _isUiVisible = true;
+    private bool _logsView;
     private bool _efficiencyMode;
     private bool _downloading, _reopening;
     private long _fpsLastCheck;
@@ -66,11 +67,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public SensorHistory History { get; } = new();
     public ChartViewModel Chart { get; }
+    public LogViewerViewModel Logs { get; }
 
     public MainViewModel(AppSettings settings)
     {
         Settings = settings;
         Chart = new ChartViewModel(this);
+        Logs = new LogViewerViewModel(settings);
         Cards = new ObservableCollection<SummaryCard> { _fpsCard, _cpuCard, _gpuCard, _liquidCard, _ramCard };
         ToggleLoggingCommand = new RelayCommand(ToggleLogging);
         OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
@@ -115,25 +118,28 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         set { if (Settings.OverlayEnabled == value) return; Settings.OverlayEnabled = value; Settings.Save(); OnPropertyChanged(); Wake(); }
     }
 
-    public bool IsSimpleView
-    {
-        get => Settings.SimpleView;
-        set
-        {
-            if (Settings.SimpleView == value) return;
-            Settings.SimpleView = value;
-            Settings.Save();
-            OnPropertyChanged();
-            OnPropertyChanged(nameof(IsFullView));
-            _forceRebuild = true;
-            Wake();
-        }
-    }
+    // Los tres botones de vista son excluyentes: solo cuenta el que se activa. REGISTROS no se recuerda al salir.
+    public bool IsSimpleView { get => !_logsView && Settings.SimpleView; set { if (value) SetView(simple: true, logs: false); } }
+    public bool IsFullView { get => !_logsView && !Settings.SimpleView; set { if (value) SetView(simple: false, logs: false); } }
+    public bool IsLogsView { get => _logsView; set { if (value) SetView(Settings.SimpleView, logs: true); } }
+    public bool IsLiveView => !_logsView;
 
-    public bool IsFullView
+    private void SetView(bool simple, bool logs)
     {
-        get => !Settings.SimpleView;
-        set { if (value) IsSimpleView = false; }
+        if (_logsView == logs && Settings.SimpleView == simple) return;
+        _logsView = logs;
+        if (Settings.SimpleView != simple)
+        {
+            Settings.SimpleView = simple;
+            Settings.Save();
+        }
+        if (logs) Logs.Reload();
+        OnPropertyChanged(nameof(IsSimpleView));
+        OnPropertyChanged(nameof(IsFullView));
+        OnPropertyChanged(nameof(IsLogsView));
+        OnPropertyChanged(nameof(IsLiveView));
+        _forceRebuild = true;
+        Wake();
     }
 
     public ICommand ResetSimpleViewCommand => new RelayCommand(() =>
@@ -145,7 +151,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Wake();
     });
 
-    public ICommand AddMetricsCommand => new RelayCommand(() => IsSimpleView = false);
+    public ICommand AddMetricsCommand => new RelayCommand(() => IsFullView = true);
 
     public bool ShowAllSensors
     {
@@ -291,7 +297,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
             UpdateCards(fps);
             UpdateBanners();
             StatusText = Loc.F("Actualizado {0:HH:mm:ss}", DateTime.Now) + " · " +
-                         (Settings.SimpleView ? Loc.F("{0} métricas en la vista simple", SimpleSensors.Count) : Loc.F("{0} sensores", _sensorVms.Count)) +
+                         (_logsView ? Loc.F("{0} sesiones", Logs.Sessions.Count) : Settings.SimpleView ? Loc.F("{0} métricas en la vista simple", SimpleSensors.Count) : Loc.F("{0} sensores", _sensorVms.Count)) +
                          " · FPS: " + FpsStatus(usePresentMon, useDriverFps) +
                          (logging ? " · " + Loc.F("Registrando en {0}", Path.GetFileName(_logger.FilePath)) : "");
         }
@@ -719,6 +725,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (path != null)
         {
             LastLogPath = path;
+            if (_logsView) Logs.Reload();
             Notify?.Invoke(Loc.T("Registro guardado"), Path.GetFileName(path), false);
         }
     }

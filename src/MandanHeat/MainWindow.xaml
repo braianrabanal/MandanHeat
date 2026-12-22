@@ -134,6 +134,8 @@
                              ToolTip="{l:T 'Solo las métricas básicas o las que elijas con ★'}" />
                 <RadioButton Style="{StaticResource Pill}" GroupName="View" Content="{l:T 'COMPLETA'}" IsChecked="{Binding IsFullView}"
                              ToolTip="{l:T 'Todos los sensores de cada componente'}" />
+                <RadioButton Style="{StaticResource Pill}" GroupName="View" Content="{l:T 'REGISTROS'}" IsChecked="{Binding IsLogsView}"
+                             ToolTip="{l:T 'Revisar y comparar partidas grabadas'}" />
             </StackPanel>
         </DockPanel>
 
@@ -156,7 +158,8 @@
         </ItemsControl>
 
         <!-- ================= Resumen ================= -->
-        <ItemsControl Grid.Row="2" ItemsSource="{Binding Cards}" Margin="-6,0,-6,12">
+        <ItemsControl Grid.Row="2" ItemsSource="{Binding Cards}" Margin="-6,0,-6,12"
+                      Visibility="{Binding IsLiveView, Converter={StaticResource BoolToVis}}">
             <ItemsControl.ItemsPanel>
                 <ItemsPanelTemplate>
                     <UniformGrid Rows="1" />
@@ -207,7 +210,11 @@
             </DockPanel>
         </Border>
 
-        <Grid Grid.Row="4">
+        <!-- ================= Visor de registros ================= -->
+        <app:LogViewerPane Grid.Row="4" DataContext="{Binding Logs}"
+                           Visibility="{Binding DataContext.IsLogsView, RelativeSource={RelativeSource AncestorType=Window}, Converter={StaticResource BoolToVis}}" />
+
+        <Grid Grid.Row="4" Visibility="{Binding IsLiveView, Converter={StaticResource BoolToVis}}">
             <Grid.RowDefinitions>
                 <RowDefinition x:Name="ChartRow" Height="0" />
                 <RowDefinition Height="Auto" />

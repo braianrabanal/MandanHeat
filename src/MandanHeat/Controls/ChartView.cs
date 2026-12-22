@@ -10,10 +10,23 @@ using MandanHeat.ViewModels;
 
 namespace MandanHeat.Controls;
 
-public sealed record ChartLine(string Name, Brush Brush, List<ChartPoint> Points, Func<double, string> Format);
+public sealed record ChartLine(string Name, Brush Brush, List<ChartPoint> Points, Func<double, string> Format)
+{
+    /// <summary>Línea de referencia (la otra sesión al comparar): más fina, debajo y sin marcar su máximo.</summary>
+    public bool IsReference { get; init; }
+}
 /// <summary>Un panel por unidad: nunca se mezclan dos escalas en el mismo eje.</summary>
 public sealed record ChartPanel(List<ChartLine> Lines, AxisScale Scale);
-public sealed record ChartFrame(List<ChartPanel> Panels, long From, long To);
+/// <summary>Franja que señala un momento destacado.</summary>
+public readonly record struct ChartMark(long From, long To);
+public sealed record ChartFrame(List<ChartPanel> Panels, long From, long To)
+{
+    /// <summary>Texto de un instante. Sin él se trata de la gráfica en directo: «−1 min», «ahora».</summary>
+    public Func<long, string>? TimeLabel { get; init; }
+    public List<ChartMark> Marks { get; init; } = new();
+    /// <summary>Señala el máximo de cada línea.</summary>
+    public bool ShowPeaks { get; init; }
+}
 
 /// <summary>Gráfica grande: paneles apilados con el mismo eje de tiempo y un cursor común con los valores exactos.</summary>
 public sealed class ChartView : FrameworkElement
@@ -25,6 +38,8 @@ public sealed class ChartView : FrameworkElement
     private static readonly Pen TipPen = MakePen(Color.FromRgb(0x3A, 0x3A, 0x44));
     private static readonly Pen RingPen = MakePen(Color.FromRgb(0x0F, 0x0F, 0x14), 2);
     private static readonly Brush TipBrush = MakeBrush(Color.FromArgb(0xF2, 0x16, 0x16, 0x1C));
+    private static readonly Pen MarkPen = MakePen(Color.FromRgb(0xFF, 0x1E, 0x3C));
+    private static readonly Brush MarkBrush = MakeBrush(Color.FromArgb(0x38, 0xFF, 0x1E, 0x3C));
     private static readonly Typeface Face = new("Segoe UI");
 
     public static readonly DependencyProperty FrameProperty = DependencyProperty.Register(
@@ -32,10 +47,51 @@ public sealed class ChartView : FrameworkElement
 
     public ChartFrame? Frame { get => (ChartFrame?)GetValue(FrameProperty); set => SetValue(FrameProperty, value); }
 
-    private double? _cursorX;
+    /// <summary>Permite acercar con la rueda, mover arrastrando y volver con doble clic.</summary>
+    public bool IsInteractive { get; set; }
+    public event Action<long, long>? ViewRequested;
+    public event Action? ResetRequested;
 
-    protected override void OnMouseMove(MouseEventArgs e) { _cursorX = e.GetPosition(this).X; InvalidateVisual(); }
+    private double? _cursorX;
+    private (double X, long From, long To)? _drag;
+
+    private double PlotWidth => ActualWidth - AxisWidth - 12;
+
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        double x = e.GetPosition(this).X;
+        _cursorX = x;
+        if (_drag is { } d && PlotWidth > 0)
+        {
+            long shift = (long)((d.X - x) / PlotWidth * (d.To - d.From));
+            ViewRequested?.Invoke(d.From + shift, d.To + shift);
+        }
+        InvalidateVisual();
+    }
+
     protected override void OnMouseLeave(MouseEventArgs e) { _cursorX = null; InvalidateVisual(); }
+
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        if (!IsInteractive || Frame is not { } f) return;
+        if (e.ClickCount == 2) { ResetRequested?.Invoke(); return; }
+        _drag = (e.GetPosition(this).X, f.From, f.To);
+        CaptureMouse();
+    }
+
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) => ReleaseMouseCapture();
+    protected override void OnLostMouseCapture(MouseEventArgs e) => _drag = null;
+
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if (!IsInteractive || Frame is not { } f || PlotWidth <= 0) return;
+        // El instante bajo el cursor se queda en su sitio.
+        double at = Math.Clamp((e.GetPosition(this).X - AxisWidth) / PlotWidth, 0, 1);
+        double span = f.To - f.From, next = span * Math.Pow(0.8, e.Delta / 120.0);
+        long from = f.From + (long)((span - next) * at);
+        ViewRequested?.Invoke(from, from + (long)next);
+        e.Handled = true;
+    }
 
     protected override void OnRender(DrawingContext dc)
     {
@@ -74,9 +130,30 @@ public sealed class ChartView : FrameworkElement
         }
 
         dc.PushClip(new RectangleGeometry(new Rect(area.Left, area.Top - 2, area.Width, area.Height + 4)));
-        foreach (var line in panel.Lines)
-            ChartDrawing.DrawLine(dc, area, line.Points, f.From, f.To, s, line.Brush, 2, fill: panel.Lines.Count == 1);
+        foreach (var m in f.Marks.Where(m => m.To >= f.From && m.From <= f.To))
+        {
+            double x = ChartDrawing.X(area, m.From, f.From, f.To), end = ChartDrawing.X(area, m.To, f.From, f.To);
+            dc.DrawRectangle(MarkBrush, null, new Rect(x, area.Top, Math.Max(1, end - x), area.Height));
+            dc.DrawLine(MarkPen, new Point(x, area.Top), new Point(x, area.Bottom));
+        }
+        foreach (var line in panel.Lines.OrderByDescending(l => l.IsReference))
+            ChartDrawing.DrawLine(dc, area, line.Points, f.From, f.To, s, line.Brush, line.IsReference ? 1.2 : 2,
+                fill: panel.Lines.Count == 1);
         dc.Pop();
+        if (f.ShowPeaks) foreach (var line in panel.Lines.Where(l => !l.IsReference)) DrawPeak(dc, f, line, area, s);
+    }
+
+    private void DrawPeak(DrawingContext dc, ChartFrame f, ChartLine line, Rect area, AxisScale scale)
+    {
+        ChartPoint? peak = null;
+        foreach (var p in line.Points)
+            if (!p.IsGap && p.Time >= f.From && p.Time <= f.To && (peak is not { } best || p.Value > best.Value)) peak = p;
+        if (peak is not { } top) return;
+        double x = ChartDrawing.X(area, top.Time, f.From, f.To), y = ChartDrawing.Y(area, top.Value, scale);
+        dc.DrawEllipse(line.Brush, RingPen, new Point(x, y), 5, 5);
+        var label = Text(line.Format(top.Value), 11, Palette.Text, bold: true);
+        double left = x + 9 + label.Width > area.Right ? x - 9 - label.Width : x + 9;
+        dc.DrawText(label, new Point(left, Math.Clamp(y - label.Height / 2, area.Top - 4, area.Bottom - label.Height)));
     }
 
     private void DrawTimeAxis(DrawingContext dc, ChartFrame f, Rect area)
@@ -86,7 +163,7 @@ public sealed class ChartView : FrameworkElement
         for (int i = 0; i <= parts; i++)
         {
             double ago = seconds * (parts - i) / parts;
-            var text = ago < 0.5 ? Loc.T("ahora") : seconds <= 60 ? $"−{ago:0} s" : $"−{ago / 60:0.##} min";
+            var text = f.TimeLabel is { } at ? at(f.From + (f.To - f.From) * i / parts) : ago < 0.5 ? Loc.T("ahora") : seconds <= 60 ? $"−{ago:0} s" : $"−{ago / 60:0.##} min";
             var label = Text(text, 11, Palette.Muted);
             double x = area.Left + area.Width * i / parts;
             x = i == 0 ? x : i == parts ? x - label.Width : x - label.Width / 2;
@@ -111,7 +188,7 @@ public sealed class ChartView : FrameworkElement
                 rows.Add((line.Brush, Text(line.Name, 12, Palette.Muted), Text(p is { } v ? line.Format(v.Value) : "—", 12, Palette.Text, bold: true)));
             }
 
-        var title = Text(DateTime.Now.AddMilliseconds(time - Environment.TickCount64).ToString("HH:mm:ss"), 12, Palette.Text, bold: true);
+        var title = Text(f.TimeLabel?.Invoke(time) ?? DateTime.Now.AddMilliseconds(time - Environment.TickCount64).ToString("HH:mm:ss"), 12, Palette.Text, bold: true);
         double w = Math.Max(title.Width, rows.Max(r => r.Name.Width + r.Value.Width) + 34) + 20;
         double h = 14 + title.Height + rows.Count * 19;
         double left = x + 14 + w > ActualWidth ? x - 14 - w : x + 14;

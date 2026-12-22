@@ -11,6 +11,8 @@
   <ItemGroup>
     <Compile Include="..\..\src\MandanHeat\Services\SensorHistory.cs" Link="SensorHistory.cs" />
     <Compile Include="..\..\src\MandanHeat\Services\ChartMath.cs" Link="ChartMath.cs" />
+    <Compile Include="..\..\src\MandanHeat\Services\LogFile.cs" Link="LogFile.cs" />
+    <Compile Include="..\..\src\MandanHeat\Services\LogAnalysis.cs" Link="LogAnalysis.cs" />
   </ItemGroup>
 
   <ItemGroup>

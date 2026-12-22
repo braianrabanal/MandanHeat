@@ -32,7 +32,7 @@ public sealed class ChartViewModel(MainViewModel main) : ObservableObject
     public const int MaxSeries = 6;
 
     // Orden fijo comprobado para daltonismo sobre fondo oscuro. Cada serie conserva su color al quitar otras.
-    private static readonly Brush[] Colors = new[] { "#338CED", "#E76624", "#00A888", "#D28E05", "#E24D8B", "#0AAC23" }
+    internal static readonly Brush[] Colors = new[] { "#338CED", "#E76624", "#00A888", "#D28E05", "#E24D8B", "#0AAC23" }
         .Select(c => { var b = (Brush)new BrushConverter().ConvertFromString(c)!; b.Freeze(); return b; }).ToArray();
 
     private int _minutes = 5;
