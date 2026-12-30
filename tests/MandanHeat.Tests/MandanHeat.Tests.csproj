@@ -13,6 +13,8 @@
     <Compile Include="..\..\src\MandanHeat\Services\ChartMath.cs" Link="ChartMath.cs" />
     <Compile Include="..\..\src\MandanHeat\Services\LogFile.cs" Link="LogFile.cs" />
     <Compile Include="..\..\src\MandanHeat\Services\LogAnalysis.cs" Link="LogAnalysis.cs" />
+    <Compile Include="..\..\src\MandanHeat\Services\LiveData.cs" Link="LiveData.cs" />
+    <Compile Include="..\..\src\MandanHeat\Services\LiveDataServer.cs" Link="LiveDataServer.cs" />
   </ItemGroup>
 
   <ItemGroup>

@@ -102,6 +102,8 @@ public sealed class SettingsViewModel : ObservableObject
     public bool MinimizeToTray { get => _s.MinimizeToTray; set => SetBool(() => _s.MinimizeToTray, v => _s.MinimizeToTray = v, value, nameof(AppSettings.MinimizeToTray)); }
     public bool CheckForUpdates { get => _s.CheckForUpdates; set => SetBool(() => _s.CheckForUpdates, v => _s.CheckForUpdates = v, value, nameof(AppSettings.CheckForUpdates)); }
 
+    public bool ShareLiveData { get => _s.ShareLiveData; set => SetBool(() => _s.ShareLiveData, v => _s.ShareLiveData = v, value, nameof(AppSettings.ShareLiveData)); }
+
     private string _updateStatus;
     private bool _checkingUpdates;
     public string UpdateStatus { get => _updateStatus; private set => Set(ref _updateStatus, value); }

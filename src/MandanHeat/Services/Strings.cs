@@ -310,6 +310,10 @@ internal static class Strings
         ["(no disponible: {0})"] = "(not available: {0})",
 
         // ---- Actualizaciones
+        ["Compartir las métricas con otros programas de este PC (Stream Deck, AJAZZ…)"] = "Share metrics with other programs on this PC (Stream Deck, AJAZZ…)",
+        ["Solo funciona dentro de este ordenador; nada sale a internet. Mientras un programa pida datos, se leen los sensores aunque la ventana esté minimizada."] =
+            "It only works inside this computer; nothing goes to the internet. While a program requests data, sensors are read even if the window is minimized.",
+        ["No se pueden compartir las métricas"] = "Metrics cannot be shared",
         ["Buscar actualizaciones automáticamente"] = "Check for updates automatically",
         ["Buscar ahora"] = "Check now",
         ["Versión instalada: {0}"] = "Installed version: {0}",

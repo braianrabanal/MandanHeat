@@ -24,6 +24,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly HardwareService _hw = new();
     private readonly FpsMonitor _fps = new();
     private readonly MetricsLogger _logger = new();
+    private readonly LiveDataServer _live;
     private readonly SemaphoreSlim _wake = new(0);
     private readonly int _ownPid = Environment.ProcessId;
     private readonly bool _isAdmin = SystemInfo.IsAdmin;
@@ -33,6 +34,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private readonly List<SensorVm> _sensorVms = new();
     private KeySensors _keys = new();
     private IReadOnlySet<IHardware> _overlayHardware = new HashSet<IHardware>();
+    private IReadOnlySet<IHardware> _liveHardware = new HashSet<IHardware>();
+    private volatile string _liveJson = "{}";
     private string _signature = "";
     private bool _forceRebuild = true;
     private long _lastStructureCheck;
@@ -65,6 +68,9 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>Título, texto y si es un aviso (para la notificación de la bandeja).</summary>
     public event Action<string, string, bool>? Notify;
 
+    /// <summary>Otro programa (un Stream Deck) pide mostrar u ocultar la ventana.</summary>
+    public event Action? ToggleWindowRequested;
+
     public SensorHistory History { get; } = new();
     public ChartViewModel Chart { get; }
     public LogViewerViewModel Logs { get; }
@@ -74,6 +80,8 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         Settings = settings;
         Chart = new ChartViewModel(this);
         Logs = new LogViewerViewModel(settings);
+        _live = new LiveDataServer(() => _liveJson, RunLiveCommand);
+        _live.ClientArrived += Wake;
         Cards = new ObservableCollection<SummaryCard> { _fpsCard, _cpuCard, _gpuCard, _liquidCard, _ramCard };
         ToggleLoggingCommand = new RelayCommand(ToggleLogging);
         OpenLogFolderCommand = new RelayCommand(OpenLogFolder);
@@ -170,6 +178,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     {
         switch (name)
         {
+            case nameof(AppSettings.ShareLiveData): ApplyLiveData(); break;
             case nameof(AppSettings.OverlayPosition): OnPropertyChanged(nameof(OverlayPosition)); break;
             case nameof(AppSettings.OverlayScale): OnPropertyChanged(nameof(OverlayScale)); break;
             case nameof(AppSettings.OverlayBackgroundOpacity): UpdateOverlayBackground(); break;
@@ -198,6 +207,45 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     private void Wake()
     {
         if (_wake.CurrentCount == 0) _wake.Release();
+    }
+
+    // ================================================================== Datos para otros programas
+
+    /// <summary>Arranca o para el servidor local según los ajustes.</summary>
+    public void ApplyLiveData()
+    {
+        if (!Settings.ShareLiveData || App.IsDevInstance) { _live.Stop(); return; }
+        if (_live.IsRunning) return;
+        try
+        {
+            _live.Start(Settings.LiveDataPort);
+        }
+        catch (Exception ex)
+        {
+            Notify?.Invoke(Loc.T("No se pueden compartir las métricas"), ex.Message, true);
+        }
+    }
+
+    /// <summary>Llega desde un hilo de fondo: la orden se ejecuta en el de la interfaz.</summary>
+    private bool RunLiveCommand(string command)
+    {
+        if (command != "window/toggle") return false;
+        Application.Current?.Dispatcher.BeginInvoke(() => ToggleWindowRequested?.Invoke());
+        return true;
+    }
+
+    private void UpdateLiveData(FrameStats? fps)
+    {
+        static double? N(ISensor? s) => LiveSnapshot.Num(s?.Value);
+        var k = _keys;
+        double? total = k.RamUsed?.Value is { } used && k.RamAvailable?.Value is { } avail ? used + avail : null;
+        _liveJson = new LiveSnapshot("MandanHeat", Updater.CurrentVersionText, DateTimeOffset.UtcNow.ToUnixTimeMilliseconds(),
+            new LiveCpu(N(k.CpuTemp), N(k.CpuLoad), N(k.CpuPower)),
+            new LiveGpu(N(k.GpuTemp), N(k.GpuHotSpot), N(k.GpuLoad), N(k.GpuPower), N(k.GpuFan)),
+            new LiveLiquid(N(k.Liquid), N(k.Pump), k.RadiatorFans.Select(f => N(f)).OfType<double>().ToList()),
+            new LiveRam(N(k.RamLoad), N(k.RamUsed), LiveSnapshot.Num(total)),
+            k.Disks.Select(d => new LiveDisk(d.Name, N(d.Temp), N(d.Used))).ToList(),
+            fps is { } f ? new LiveFps(Math.Round(f.Fps, 1), LiveSnapshot.Num(f.FrameTimeMs), LiveSnapshot.Num(f.Low1Percent), GameName(f.App)) : null).ToJson();
     }
 
     private void UpdateOverlayBackground()
@@ -244,6 +292,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
     /// <summary>
     /// Un ciclo: solo se lee lo que alguien va a ver o registrar.
     /// Ventana oculta + overlay activo → solo CPU/GPU/AIO/RAM. Nada activo → no se lee ningún sensor.
+    /// Un programa externo pidiendo datos → solo los sensores que se le envían.
     /// </summary>
     private async Task<int> TickAsync()
     {
@@ -251,9 +300,13 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         bool overlay = Settings.OverlayEnabled || DevOverlayPreview;
         bool logging = _logger.IsActive;
         bool autoWatch = Settings.LogAutoStart && !logging;
-        bool fpsWanted = Settings.FpsSource != FpsSource.Off &&
-                         (ui || (overlay && Settings.OverlayShowFps) || logging || autoWatch);
-        bool usePresentMon = fpsWanted && Settings.FpsSource is FpsSource.Auto or FpsSource.PresentMon;
+        bool live = _live.HasClient;
+        bool fpsWithoutLive = Settings.FpsSource != FpsSource.Off &&
+                              (ui || (overlay && Settings.OverlayShowFps) || logging || autoWatch);
+        bool fpsWanted = fpsWithoutLive || (live && Settings.FpsSource != FpsSource.Off);
+        // Un Stream Deck pide datos todo el día: si solo lo quiere él, basta el contador del driver y PresentMon no se abre.
+        bool usePresentMon = Settings.FpsSource is FpsSource.Auto or FpsSource.PresentMon &&
+                             (fpsWithoutLive || (live && (Settings.FpsSource == FpsSource.PresentMon || _keys.GpuFps == null)));
         bool useDriverFps = fpsWanted && Settings.FpsSource is FpsSource.Auto or FpsSource.Driver;
 
         ManagePresentMon(usePresentMon);
@@ -265,6 +318,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         {
             subset = new HashSet<IHardware>();
             if (overlay) subset.UnionWith(_overlayHardware);
+            if (live) subset.UnionWith(_liveHardware);
             if (useDriverFps && _keys.GpuFps != null) subset.Add(HardwareService.TopLevel(_keys.GpuFps.Hardware));
         }
         if (updateAll || subset!.Count > 0)
@@ -304,6 +358,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
         HandleLogging(fps);
         if (overlay) RefreshOverlay(fps);
+        if (live) UpdateLiveData(fps);
         UpdateTray(fps);
 
         // Modo eficiencia de Windows mientras la ventana no está a la vista.
@@ -316,6 +371,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         int delay = int.MaxValue;
         if (ui) delay = Math.Min(delay, Settings.UpdateIntervalMs);
         if (overlay) delay = Math.Min(delay, Math.Max(500, Settings.UpdateIntervalMs));
+        if (live) delay = Math.Min(delay, Math.Max(1000, Settings.UpdateIntervalMs));
         if (logging) delay = Math.Min(delay, Settings.LogIntervalMs);
         if (autoWatch) delay = Math.Min(delay, 2000);
         return delay == int.MaxValue ? 3000 : delay;
@@ -1055,6 +1111,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
 
     public void Dispose()
     {
+        _live.Dispose();
         if (_logger.IsActive) StopLogging();
         _fps.Dispose();
         _hw.Dispose();
@@ -1075,6 +1132,12 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         if (Settings.OverlayShowRam) { Add(k.RamLoad); Add(k.RamUsed); }
         foreach (var p in k.Pinned) Add(p);
         _overlayHardware = set;
+
+        set = new HashSet<IHardware>();
+        foreach (var s in new[] { k.CpuTemp, k.CpuLoad, k.CpuPower, k.GpuTemp, k.GpuHotSpot, k.GpuLoad, k.GpuPower, k.GpuFan, k.Liquid, k.Pump, k.RamLoad, k.RamUsed }) Add(s);
+        foreach (var f in k.RadiatorFans) Add(f);
+        foreach (var d in k.Disks) { Add(d.Temp); Add(d.Used); }
+        _liveHardware = set;
     }
 
     private sealed class KeySensors
@@ -1085,6 +1148,7 @@ public sealed class MainViewModel : ObservableObject, IDisposable
         public ISensor? RamLoad, RamUsed, RamAvailable;
         public List<ISensor> RadiatorFans = new();
         public List<ISensor> Pinned = new();
+        public List<(string Name, ISensor? Temp, ISensor? Used)> Disks = new();
 
         public static KeySensors Find(List<IHardware> all, AppSettings settings)
         {
@@ -1122,6 +1186,10 @@ public sealed class MainViewModel : ObservableObject, IDisposable
                 k.RamUsed = Pick(mem, SensorType.Data, false, "Memory Used");
                 k.RamAvailable = Pick(mem, SensorType.Data, false, "Memory Available");
             }
+
+            k.Disks = all.Where(h => h.HardwareType == HardwareType.Storage)
+                .Select(h => (h.Name, Pick(h, SensorType.Temperature, true, "Temperature", "Composite"), Pick(h, SensorType.Load, false, "Used Space")))
+                .ToList();
 
             var byId = new Dictionary<string, ISensor>();
             foreach (var s in all.SelectMany(h => h.Sensors)) byId.TryAdd(s.Identifier.ToString(), s);

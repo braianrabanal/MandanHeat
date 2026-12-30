@@ -103,6 +103,20 @@ All hotkeys, the overlay, the FPS source, the log folder and other options are i
 - Logs are saved as `Game_date_time.csv` (columns `Date`, `Time` and `Sensor [unit]`) together with a `…_summary.txt`.
 - Settings are stored in `%AppData%\MandanHeat\settings.json`.
 
+## Data for other programs (Stream Deck, AJAZZ…)
+
+Turn on **⚙ Settings → General → Share metrics with other programs on this PC**. MandanHeat then answers on
+`http://127.0.0.1:28765`, reachable only from the same computer:
+
+| Request | Result |
+|---|---|
+| `GET /metrics` | JSON with CPU, GPU, liquid cooling, RAM, drives and FPS |
+| `POST /window/toggle` | Show or hide the window |
+
+- The `POST` request needs the header `X-MandanHeat: 1`, so that web pages cannot send it.
+- Sensors are only read for this while a program is asking for them.
+- The port can be changed with `LiveDataPort` in `settings.json`.
+
 ## Troubleshooting
 
 - **CPU temperature and motherboard sensors are missing**: check that PawnIO is installed

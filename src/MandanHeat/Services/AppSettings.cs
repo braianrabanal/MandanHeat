@@ -38,6 +38,9 @@ public sealed class AppSettings
     public bool StartMinimized { get; set; }
     /// <summary>Comprobar al arrancar (y cada pocas horas) si hay una versión nueva en GitHub.</summary>
     public bool CheckForUpdates { get; set; } = true;
+    /// <summary>Compartir las métricas con otros programas de este PC (Stream Deck, AJAZZ…). Ver <see cref="LiveDataServer"/>.</summary>
+    public bool ShareLiveData { get; set; }
+    public int LiveDataPort { get; set; } = LiveDataServer.DefaultPort;
     public bool ShowAllSensors { get; set; }
     /// <summary>Vista simple (tarjetas + métricas elegidas) en lugar de la lista completa.</summary>
     public bool SimpleView { get; set; } = true;

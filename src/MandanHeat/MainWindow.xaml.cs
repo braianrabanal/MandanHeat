@@ -36,6 +36,7 @@ public partial class MainWindow : Window
 
         _vm.PropertyChanged += OnViewModelPropertyChanged;
         _vm.Notify += (title, text, warning) => _tray?.ShowBalloon(title, text, warning);
+        _vm.ToggleWindowRequested += ToggleWindow;
 
         // El panel comparte el alto con las fichas (el divisor lo ajusta) y al cerrarse no ocupa nada.
         _vm.Chart.PropertyChanged += (_, e) =>
@@ -94,6 +95,7 @@ public partial class MainWindow : Window
             _vm.IsLogsView = true;
         }
         StartUpdateChecks();
+        _vm.ApplyLiveData();
         await _vm.RunAsync(_cts.Token);
     }
 

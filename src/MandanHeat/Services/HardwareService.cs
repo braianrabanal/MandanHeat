@@ -62,15 +62,22 @@ public sealed class HardwareService : IDisposable
         {
             if (!_opened) return;
             if (only == null) { UpdateAllLocked(forceStorage: false); return; }
+            bool storageDue = IsStorageDue(false);
             foreach (var hw in _computer.Hardware)
-                if (only.Contains(hw)) UpdateRecursive(hw);
+                if (only.Contains(hw) && (hw.HardwareType != HardwareType.Storage || storageDue)) UpdateRecursive(hw);
         }
+    }
+
+    private bool IsStorageDue(bool force)
+    {
+        if (!force && Stopwatch.GetElapsedTime(_lastStorageUpdate) < StorageInterval) return false;
+        _lastStorageUpdate = Stopwatch.GetTimestamp();
+        return true;
     }
 
     private void UpdateAllLocked(bool forceStorage)
     {
-        bool storageDue = forceStorage || Stopwatch.GetElapsedTime(_lastStorageUpdate) >= StorageInterval;
-        if (storageDue) _lastStorageUpdate = Stopwatch.GetTimestamp();
+        bool storageDue = IsStorageDue(forceStorage);
         foreach (var hw in _computer.Hardware)
         {
             if (hw.HardwareType == HardwareType.Storage && !storageDue) continue;

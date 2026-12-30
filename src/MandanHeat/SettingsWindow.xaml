@@ -50,6 +50,9 @@
                     </StackPanel>
                     <TextBlock Style="{StaticResource Hint}"
                                Text="{l:T 'Ahorro automático: con la ventana minimizada no se dibuja la interfaz, se activa el modo eficiencia de Windows y solo se leen los sensores que usen el overlay o el registro. Sin overlay ni registro, no se lee nada.'}" />
+                    <CheckBox IsChecked="{Binding ShareLiveData}" Margin="0,4,0,0"><TextBlock Text="{l:T 'Compartir las métricas con otros programas de este PC (Stream Deck, AJAZZ…)'}" TextWrapping="Wrap" /></CheckBox>
+                    <TextBlock Style="{StaticResource Hint}"
+                               Text="{l:T 'Solo funciona dentro de este ordenador; nada sale a internet. Mientras un programa pida datos, se leen los sensores aunque la ventana esté minimizada.'}" />
                     <CheckBox Content="{l:T 'Buscar actualizaciones automáticamente'}" IsChecked="{Binding CheckForUpdates}" Margin="0,4,0,8" />
                     <DockPanel>
                         <Button DockPanel.Dock="Left" Content="{l:T 'Buscar ahora'}" Command="{Binding CheckUpdatesCommand}" Padding="12,4" VerticalAlignment="Center" />
