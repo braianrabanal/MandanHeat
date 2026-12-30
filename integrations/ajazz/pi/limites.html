@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 14px 16px; background: #2d2d2d; color: #eee; font: 13px "Segoe UI", sans-serif; }
+  label { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; max-width: 320px; }
+  input { width: 70px; padding: 5px 8px; border: 1px solid #555; border-radius: 4px; background: #1c1c1c; color: #fff; font: inherit; }
+  i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; }
+  p { margin: 4px 0 0; max-width: 320px; color: #a9a9a9; line-height: 1.4; }
+</style>
+</head>
+<body>
+<label><span><i style="background:#ffb300"></i>Amarillo desde (°C)</span><input id="warn" type="number" min="1" max="120"></label>
+<label><span><i style="background:#ff465a"></i>Rojo desde (°C)</span><input id="hot" type="number" min="1" max="120"></label>
+<p>Déjalo vacío para usar el valor de fábrica. Al pulsar el botón se abre o se oculta MandanHeat.</p>
+<script>
+  const DEFAULTS = { cpu: [65, 85], gpu: [65, 85], hotspot: [85, 100], liquid: [40, 50] };
+  let socket, uuid, settings = {};
+  const inputs = { warn: document.getElementById('warn'), hot: document.getElementById('hot') };
+
+  function show() {
+    for (const k in inputs) if (document.activeElement !== inputs[k]) inputs[k].value = settings[k] ?? '';
+  }
+
+  // Lo llama Stream Dock al abrir la configuración del botón.
+  function connectElgatoStreamDeckSocket(port, inUUID, registerEvent, info, actionInfo) {
+    uuid = inUUID;
+    const action = JSON.parse(actionInfo);
+    const [warn, hot] = DEFAULTS[action.action.split('.').pop()] ?? [65, 85];
+    inputs.warn.placeholder = warn;
+    inputs.hot.placeholder = hot;
+    settings = action.payload?.settings ?? {};
+    show();
+    socket = new WebSocket('ws://127.0.0.1:' + port);
+    socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+    socket.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.event === 'didReceiveSettings') { settings = m.payload?.settings ?? {}; show(); }
+    };
+    for (const k in inputs) inputs[k].addEventListener('change', () => {
+      const n = Number(inputs[k].value);
+      settings = { ...settings };
+      if (n > 0) settings[k] = n; else delete settings[k];
+      socket.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }));
+    });
+  }
+</script>
+</body>
+</html>

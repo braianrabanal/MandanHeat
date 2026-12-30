@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<style>
+  body { margin: 0; padding: 14px 16px; background: #2d2d2d; color: #eee; font: 13px "Segoe UI", sans-serif; }
+  label { display: flex; align-items: center; justify-content: space-between; margin: 0 0 10px; max-width: 320px; }
+  input { width: 130px; padding: 5px 8px; border: 1px solid #555; border-radius: 4px; background: #1c1c1c; color: #fff; font: inherit; }
+  i { display: inline-block; width: 10px; height: 10px; margin-right: 8px; border-radius: 50%; }
+  p { margin: 4px 0 0; max-width: 320px; color: #a9a9a9; line-height: 1.4; }
+</style>
+</head>
+<body>
+<label><span>Título</span><input id="label" type="text" maxlength="11" placeholder="DISCO"></label>
+<label><span>Parte del nombre del disco</span><input id="match" type="text" placeholder="SN850X"></label>
+<p>Escribe una parte del nombre que sale en MandanHeat. Si lo dejas vacío, se usa el primer disco.</p>
+<script>
+  let socket, uuid, settings = {};
+  const inputs = { label: document.getElementById('label'), match: document.getElementById('match') };
+
+  function show() {
+    for (const k in inputs) if (document.activeElement !== inputs[k]) inputs[k].value = settings[k] ?? '';
+  }
+
+  // Lo llama Stream Dock al abrir la configuración del botón.
+  function connectElgatoStreamDeckSocket(port, inUUID, registerEvent, info, actionInfo) {
+    uuid = inUUID;
+    settings = JSON.parse(actionInfo).payload?.settings ?? {};
+    show();
+    socket = new WebSocket('ws://127.0.0.1:' + port);
+    socket.onopen = () => socket.send(JSON.stringify({ event: registerEvent, uuid }));
+    socket.onmessage = e => {
+      const m = JSON.parse(e.data);
+      if (m.event === 'didReceiveSettings') { settings = m.payload?.settings ?? {}; show(); }
+    };
+    for (const k in inputs) inputs[k].addEventListener('change', () => {
+      settings = { ...settings, [k]: inputs[k].value.trim() };
+      socket.send(JSON.stringify({ event: 'setSettings', context: uuid, payload: settings }));
+    });
+  }
+</script>
+</body>
+</html>

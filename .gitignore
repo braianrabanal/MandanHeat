@@ -6,3 +6,4 @@ release/
 .vscode/
 *.user
 tools/*.exe
+node_modules/

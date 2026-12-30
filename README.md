@@ -117,6 +117,8 @@ Turn on **⚙ Settings → General → Share metrics with other programs on this
 - Sensors are only read for this while a program is asking for them.
 - The port can be changed with `LiveDataPort` in `settings.json`.
 
+Ready-made keys for AJAZZ and Mirabox keypads: [`integrations/ajazz`](integrations/ajazz).
+
 ## Troubleshooting
 
 - **CPU temperature and motherboard sensors are missing**: check that PawnIO is installed
