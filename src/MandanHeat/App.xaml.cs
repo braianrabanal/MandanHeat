@@ -114,6 +114,8 @@ public partial class App : Application
         }
 
         if (!IsDevInstance) Updater.CleanupLeftovers();
+        if (!IsDevInstance && SystemInfo.IsAdmin && Updater.CanSelfUpdate)
+            System.Threading.Tasks.Task.Run(StartupTask.PointToThisCopy);
 
         // --minimized: arranque desde "Iniciar con Windows", directamente a la bandeja.
         MainWindow = new MainWindow(startHidden: e.Args.Contains("--minimized"));

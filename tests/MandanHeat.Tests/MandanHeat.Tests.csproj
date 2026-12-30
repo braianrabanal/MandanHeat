@@ -15,6 +15,7 @@
     <Compile Include="..\..\src\MandanHeat\Services\LogAnalysis.cs" Link="LogAnalysis.cs" />
     <Compile Include="..\..\src\MandanHeat\Services\LiveData.cs" Link="LiveData.cs" />
     <Compile Include="..\..\src\MandanHeat\Services\LiveDataServer.cs" Link="LiveDataServer.cs" />
+    <Compile Include="..\..\src\MandanHeat\Services\StartupTask.cs" Link="StartupTask.cs" />
   </ItemGroup>
 
   <ItemGroup>

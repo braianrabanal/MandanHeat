@@ -1,8 +1,10 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.Net;
 using System.Security;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace MandanHeat.Services;
 
@@ -51,8 +53,28 @@ internal static class StartupTask
 
     public static bool Disable() => RunSchtasks($"/Delete /TN \"{TaskName}\" /F") == 0;
 
-    private static int RunSchtasks(string args)
+    /// <summary>
+    /// La tarea guarda la ruta del .exe con el que se activó. Si esa copia no es la que se está ejecutando
+    /// (una versión nueva descomprimida en otra carpeta), Windows seguiría abriendo la antigua: se cambia a esta.
+    /// </summary>
+    public static void PointToThisCopy()
     {
+        if (Environment.ProcessPath is not { } exe || RunSchtasks($"/Query /TN \"{TaskName}\" /XML", out var xml) != 0) return;
+        if (Command(xml) is { } command && !command.Equals(exe, StringComparison.OrdinalIgnoreCase)) Enable();
+    }
+
+    /// <summary>El programa que abre una tarea, a partir de su XML.</summary>
+    internal static string? Command(string xml)
+    {
+        var m = Regex.Match(xml, "<Command>(.*?)</Command>", RegexOptions.Singleline);
+        return m.Success ? WebUtility.HtmlDecode(m.Groups[1].Value).Trim().Trim('"') : null;
+    }
+
+    private static int RunSchtasks(string args) => RunSchtasks(args, out _);
+
+    private static int RunSchtasks(string args, out string output)
+    {
+        output = "";
         try
         {
             using var p = Process.Start(new ProcessStartInfo("schtasks.exe", args)
@@ -62,7 +84,11 @@ internal static class StartupTask
                 RedirectStandardOutput = true,
                 RedirectStandardError = true,
             })!;
-            p.WaitForExit(10000);
+            p.ErrorDataReceived += (_, _) => { };
+            p.BeginErrorReadLine();
+            var reading = p.StandardOutput.ReadToEndAsync();
+            if (!p.WaitForExit(10000)) return -1;
+            output = reading.GetAwaiter().GetResult();
             return p.ExitCode;
         }
         catch
